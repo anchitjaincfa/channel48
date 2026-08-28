@@ -1,0 +1,39 @@
+name: Scaffold Lockfile
+
+# One-time (or re-run-on-demand) job: generates and commits package-lock.json.
+# Runs manually via workflow_dispatch, NOT on every push — see ci.yml for the
+# per-push quality gate, which only reads the lockfile committed here.
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  generate-lockfile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # No lockfile exists yet on first run, so no npm cache is requested here.
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+
+      - name: Generate package-lock.json (no scripts, no node_modules retained)
+        run: npm install --package-lock-only --ignore-scripts
+
+      - name: Prove the lockfile actually installs clean
+        run: npm ci
+
+      - name: Commit and push lockfile
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          if git diff --cached --quiet; then
+            echo "No lockfile changes to commit."
+          else
+            git commit -m "chore: generate package-lock.json"
+            git push
+          fi
